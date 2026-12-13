@@ -1,0 +1,14 @@
+users service "{{ .Release.Name }}" installed (chart {{ include "users.chart" . }}).
+
+Service:  {{ include "users.fullname" . }} (type {{ .Values.service.type }}, port {{ .Values.port }})
+Database: {{ if .Values.mysql.enabled }}in-cluster MySQL ({{ include "users.fullname" . }}-db){{ else }}external, DATABASE_URL read from Secret "{{ include "users.secretName" . }}"{{ end }}.
+
+Other services reach this one at:
+  http://{{ include "users.fullname" . }}:{{ .Values.port }}
+
+Check it from your machine:
+  kubectl port-forward svc/{{ include "users.fullname" . }} 8000:{{ .Values.port }}
+  then open http://localhost:8000/docs
+
+List the release:   helm list
+Roll back:          helm rollback {{ .Release.Name }}

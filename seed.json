@@ -1,0 +1,43 @@
+{
+    "games": [
+        {
+            "game_name": "League of Legends"
+        },
+        {
+            "game_name": "Minecraft"
+        },
+        {
+            "game_name": "Overwatch"
+        }
+    ],
+    "users": [
+        {
+            "game": "League of Legends",
+            "user_name": "aljagaming",
+            "user_email": "aljagaming@example.com",
+            "user_level": 30,
+            "user_password": "test-password-1"
+        },
+        {
+            "game": "Minecraft",
+            "user_name": "aljagaming",
+            "user_email": "aljagaming@example.com",
+            "user_level": 12,
+            "user_password": "test-password-1"
+        },
+        {
+            "game": "Minecraft",
+            "user_name": "faker",
+            "user_email": "faker@example.com",
+            "user_level": 99,
+            "user_password": "test-password-2"
+        },
+        {
+            "game": "Overwatch",
+            "user_name": "markokofs",
+            "user_email": "markokofs@example.com",
+            "user_level": 7,
+            "user_password": "test-password-3"
+        }
+    ]
+}

@@ -1,0 +1,12 @@
+# Development: local kind cluster, reached by port-forward.
+image:
+  tag: dev
+
+app:
+  seedUsers: true
+
+secret:
+  jwtSecret: dev-only-secret-change-me
+
+mysql:
+  enabled: true

@@ -1,0 +1,54 @@
+# Defaults for the users-service, safe for a local kind cluster.
+# Override per environment with -f values-<env>.yaml. The pipeline sets
+# image.username, image.repository and image.tag with --set.
+nameOverride: ""
+fullnameOverride: ""        # empty -> the chart name "users", a stable Service name
+                            # other services can use: http://users:8000
+
+image:
+  username: ""              # Docker Hub user. Empty for a locally built image.
+  repository: tetherpack-users-service
+  tag: dev
+  pullPolicy: IfNotPresent
+
+replicas: 1
+port: 8000
+
+service:
+  type: ClusterIP           # reached in-cluster only (by inventory-service and the GUI)
+
+# Applied to the app container when set.
+resources: {}
+
+app:
+  seedUsers: false          # load the test users from seed.json (dev/staging only)
+  jwtExpireMinutes: 60
+
+# The app's Secret, holding DATABASE_URL and JWT_SECRET.
+secret:
+  manage: true              # true: the chart creates the Secret from the values below.
+  existingName: ""          # prod (manage: false): a Secret you created by hand with
+                            # the keys DATABASE_URL and JWT_SECRET.
+  jwtSecret: ""             # required when manage: true. Pass it with --set, never commit a real one.
+
+# Connection details. Used to build DATABASE_URL (when secret.manage is true)
+# and to create the in-cluster MySQL user.
+database:
+  host: ""                  # empty -> this chart's in-cluster MySQL service
+  port: 3306
+  user: app
+  password: apppass
+  name: users
+
+# This service's own in-cluster MySQL. Disable it for a managed database (prod).
+mysql:
+  enabled: true
+  image: mysql:8.0
+  storage: 1Gi
+  rootPassword: rootpass
+  resources:
+    requests:
+      cpu: 100m
+      memory: 256Mi
+    limits:
+      memory: 1Gi
