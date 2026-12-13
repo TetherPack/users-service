@@ -1,0 +1,14 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "users.fullname" . }}
+  labels:
+    {{- include "users.labels" . | nindent 4 }}
+    app.kubernetes.io/component: users
+spec:
+  type: {{ .Values.service.type }}
+  selector:
+    {{- include "users.selectorLabels" . | nindent 4 }}
+  ports:
+    - port: {{ .Values.port }}
+      targetPort: {{ .Values.port }}

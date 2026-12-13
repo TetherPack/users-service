@@ -1,0 +1,17 @@
+# Staging: deployed by the pipeline from the dev branch. In-cluster MySQL,
+# test users loaded. The JWT secret is passed by the pipeline
+# (--set secret.jwtSecret=...) from a GitHub secret.
+app:
+  seedUsers: true
+
+mysql:
+  enabled: true
+
+# Argon2 password hashing uses ~64 MiB per hash, so the memory limit is generous.
+resources:
+  requests:
+    cpu: 50m
+    memory: 128Mi
+  limits:
+    cpu: 250m
+    memory: 512Mi

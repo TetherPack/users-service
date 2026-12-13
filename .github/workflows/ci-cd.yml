@@ -1,0 +1,139 @@
+# CI/CD for the users-service.
+#
+# Pull request (to dev or main): runs the checks only.
+# Push to dev:  checks, builds the image, deploys it to STAGING.
+# Push to main: checks, builds the image, deploys it to PROD. The prod
+#               environment has required reviewers, so the deploy waits for an
+#               approval click before it proceeds.
+#
+# The image is tagged with the commit SHA. A rollback is re-running an older
+# workflow run (its image is still on Docker Hub), or reverting the commit.
+#
+# Required repository secrets (Settings > Secrets and variables > Actions):
+#   DOCKERHUB_USERNAME     Docker Hub username (also the image namespace)
+#   DOCKERHUB_TOKEN        Docker Hub access token (read and write)
+#   AZURE_CLIENT_ID        Client ID of the user-assigned managed identity (OIDC)
+#   AZURE_TENANT_ID        Tenant ID
+#   AZURE_SUBSCRIPTION_ID  Subscription ID
+#   AKS_RESOURCE_GROUP     Resource group holding the AKS cluster
+#   AKS_CLUSTER_NAME       AKS cluster name
+#   STAGING_JWT_SECRET     Long random string used to sign tokens on staging
+#
+# Azure login uses OIDC, so no client secret is stored. The managed identity
+# needs one federated credential per environment, with subject
+#   repo:TetherPack/<this-repo-name>:environment:<staging|prod>
+#
+# For prod, the managed MySQL database and the Secret "users-secrets"
+# (keys DATABASE_URL and JWT_SECRET) must already exist in the prod namespace.
+# This workflow does not create them.
+
+name: users-service CI/CD
+
+on:
+  push:
+    branches: [dev, main]
+  pull_request:
+    branches: [dev, main]
+
+permissions:
+  contents: read
+
+env:
+  IMAGE_NAME: tetherpack-users-service
+  IMAGE_TAG: ${{ github.sha }}
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install dependencies and check that the app compiles
+        run: |
+          pip install -r requirements.txt
+          python -m py_compile main.py
+      - uses: azure/setup-helm@v4
+      - name: Lint the chart for every environment
+        run: |
+          helm lint helm -f helm/values-dev.yaml
+          helm lint helm -f helm/values-staging.yaml --set secret.jwtSecret=ci-lint-only
+          helm lint helm -f helm/values-prod.yaml
+
+  build:
+    needs: test
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/login-action@v3
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+      - name: Build and push the image
+        run: |
+          image="${{ secrets.DOCKERHUB_USERNAME }}/${IMAGE_NAME}:${IMAGE_TAG}"
+          docker build -t "$image" .
+          docker push "$image"
+
+  deploy-staging:
+    needs: build
+    if: github.event_name == 'push' && github.ref == 'refs/heads/dev'
+    runs-on: ubuntu-latest
+    environment: staging
+    permissions:
+      id-token: write   # required for OIDC login to Azure
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: azure/login@v2
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+      - uses: azure/aks-set-context@v4
+        with:
+          resource-group: ${{ secrets.AKS_RESOURCE_GROUP }}
+          cluster-name: ${{ secrets.AKS_CLUSTER_NAME }}
+      - uses: azure/setup-helm@v4
+      - name: Helm upgrade --install (staging)
+        run: |
+          helm upgrade --install users helm \
+            -f helm/values-staging.yaml \
+            --namespace staging --create-namespace \
+            --set image.username=${{ secrets.DOCKERHUB_USERNAME }} \
+            --set image.repository=${IMAGE_NAME} \
+            --set image.tag=${IMAGE_TAG} \
+            --set secret.jwtSecret=${{ secrets.STAGING_JWT_SECRET }} \
+            --wait --timeout 5m
+
+  deploy-prod:
+    needs: build
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    environment: prod   # add "Required reviewers" to this environment in the repo settings
+    permissions:
+      id-token: write   # required for OIDC login to Azure
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: azure/login@v2
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+      - uses: azure/aks-set-context@v4
+        with:
+          resource-group: ${{ secrets.AKS_RESOURCE_GROUP }}
+          cluster-name: ${{ secrets.AKS_CLUSTER_NAME }}
+      - uses: azure/setup-helm@v4
+      - name: Helm upgrade --install (prod)
+        run: |
+          helm upgrade --install users helm \
+            -f helm/values-prod.yaml \
+            --namespace prod --create-namespace \
+            --set image.username=${{ secrets.DOCKERHUB_USERNAME }} \
+            --set image.repository=${IMAGE_NAME} \
+            --set image.tag=${IMAGE_TAG} \
+            --wait --timeout 5m

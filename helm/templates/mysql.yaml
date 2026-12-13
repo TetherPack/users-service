@@ -1,0 +1,115 @@
+{{/*
+This service's own in-cluster MySQL. Rendered only when mysql.enabled is true
+(dev/staging); prod disables it and points DATABASE_URL at a managed database.
+The database is private to this chart: no other service can reach it.
+*/}}
+{{- if .Values.mysql.enabled }}
+apiVersion: v1
+kind: Secret
+metadata:
+  name: {{ include "users.fullname" . }}-db
+  labels:
+    {{- include "users.labels" . | nindent 4 }}
+    app.kubernetes.io/component: users-db
+type: Opaque
+stringData:
+  MYSQL_ROOT_PASSWORD: {{ .Values.mysql.rootPassword | quote }}
+  MYSQL_PASSWORD: {{ .Values.database.password | quote }}
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: {{ include "users.fullname" . }}-db
+  labels:
+    {{- include "users.labels" . | nindent 4 }}
+    app.kubernetes.io/component: users-db
+spec:
+  accessModes:
+    - ReadWriteOnce
+  resources:
+    requests:
+      storage: {{ .Values.mysql.storage }}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "users.fullname" . }}-db
+  labels:
+    {{- include "users.labels" . | nindent 4 }}
+    app.kubernetes.io/component: users-db
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate          # one ReadWriteOnce volume: the old pod must stop before the new one starts
+  selector:
+    matchLabels:
+      {{- include "users.dbSelectorLabels" . | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "users.dbSelectorLabels" . | nindent 8 }}
+    spec:
+      containers:
+        - name: mysql
+          image: {{ .Values.mysql.image }}
+          ports:
+            - containerPort: 3306
+          env:
+            - name: MYSQL_ROOT_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "users.fullname" . }}-db
+                  key: MYSQL_ROOT_PASSWORD
+            - name: MYSQL_DATABASE
+              value: {{ .Values.database.name | quote }}
+            - name: MYSQL_USER
+              value: {{ .Values.database.user | quote }}
+            - name: MYSQL_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "users.fullname" . }}-db
+                  key: MYSQL_PASSWORD
+          volumeMounts:
+            - name: data
+              mountPath: /var/lib/mysql
+              subPath: mysql   # a fresh cloud disk has a lost+found folder in its root, which MySQL refuses to initialise over
+          readinessProbe:
+            exec:
+              command:
+                - sh
+                - -c
+                - mysqladmin ping -h 127.0.0.1 -uroot -p"$MYSQL_ROOT_PASSWORD"
+            initialDelaySeconds: 10
+            periodSeconds: 5
+          livenessProbe:
+            exec:
+              command:
+                - sh
+                - -c
+                - mysqladmin ping -h 127.0.0.1 -uroot -p"$MYSQL_ROOT_PASSWORD"
+            initialDelaySeconds: 60
+            periodSeconds: 10
+            failureThreshold: 6
+          {{- with .Values.mysql.resources }}
+          resources:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+      volumes:
+        - name: data
+          persistentVolumeClaim:
+            claimName: {{ include "users.fullname" . }}-db
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "users.fullname" . }}-db
+  labels:
+    {{- include "users.labels" . | nindent 4 }}
+    app.kubernetes.io/component: users-db
+spec:
+  selector:
+    {{- include "users.dbSelectorLabels" . | nindent 4 }}
+  ports:
+    - port: 3306
+      targetPort: 3306
+{{- end }}

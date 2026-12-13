@@ -1,0 +1,6 @@
+apiVersion: v2
+name: users
+description: The TetherPack users-service (FastAPI + its own MySQL) as a standalone Helm chart.
+type: application
+version: 0.1.0
+appVersion: "1.0"

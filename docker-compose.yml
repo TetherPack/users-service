@@ -1,0 +1,31 @@
+services:
+  db:
+    image: mysql:8.0
+    environment:
+      MYSQL_ROOT_PASSWORD: rootpass
+      MYSQL_DATABASE: users
+      MYSQL_USER: app
+      MYSQL_PASSWORD: apppass
+    healthcheck:
+      # 127.0.0.1 forces a TCP check, which only succeeds once the real server is up
+      test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "-uroot", "-prootpass"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  users:
+    build: .
+    ports:
+      - "8000:8000"
+    environment:
+      DB_HOST: db
+      DB_PORT: "3306"
+      DB_USER: app
+      DB_PASS: apppass
+      DB_NAME: users
+      JWT_SECRET: dev-secret-change-me
+      SEED_USERS: "true"
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: on-failure

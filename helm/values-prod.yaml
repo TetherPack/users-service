@@ -1,0 +1,22 @@
+# Production: deployed by the pipeline from the main branch. Managed MySQL
+# instead of an in-cluster pod, and a Secret created by hand so no password
+# lives in git.
+replicas: 2
+
+app:
+  seedUsers: false
+
+mysql:
+  enabled: false
+
+secret:
+  manage: false
+  existingName: users-secrets
+
+resources:
+  requests:
+    cpu: 100m
+    memory: 192Mi
+  limits:
+    cpu: 500m
+    memory: 512Mi
